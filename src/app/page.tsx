@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Mail, MailSearch, CheckCircle2, XCircle, AlertTriangle, Loader2 } from "lucide-react";
+import { Mail, MailSearch, CheckCircle2, XCircle, AlertTriangle, Loader2, SearchX } from "lucide-react";
 
-type ValidationStatus = "idle" | "valid" | "invalid" | "suspicious";
+type ValidationStatus = "idle" | "valid" | "invalid" | "suspicious" | "low-quality";
 
 interface ValidationResult {
   status: ValidationStatus;
@@ -19,6 +19,10 @@ const DISPOSABLE_DOMAINS = [
   "guerrillamail.com",
   "tempmail.com",
   "yopmail.com",
+];
+
+const SUSPICIOUS_TLDS = [
+    "xyz", "info", "bid", "top", "online", "club"
 ];
 
 export default function Home() {
@@ -43,17 +47,39 @@ export default function Home() {
           message: "Error: Invalid email format. Please check the address.",
         });
       } else {
-        const domain = email.split("@")[1];
+        const [localPart, domain] = email.split("@");
         if (DISPOSABLE_DOMAINS.includes(domain.toLowerCase())) {
           setResult({
             status: "suspicious",
-            message: "Warning: This domain is a known disposable email provider.",
+            message: "⚠️ Disposable Spam",
           });
         } else {
-          setResult({
-            status: "valid",
-            message: "Syntax Valid. Domain appears to be clean.",
-          });
+          // Heuristic checks
+          const tld = domain.substring(domain.lastIndexOf('.') + 1);
+          const numericChars = localPart.match(/\d/g) || [];
+          const numericRatio = numericChars.length / localPart.length;
+
+          if (localPart.length < 4) {
+             setResult({
+                status: "low-quality",
+                message: "🔎 Low Quality Heuristics Flagged (short username)",
+             });
+          } else if (numericRatio > 0.8) {
+             setResult({
+                status: "low-quality",
+                message: "🔎 Low Quality Heuristics Flagged (mostly numeric username)",
+             });
+          } else if (SUSPICIOUS_TLDS.includes(tld.toLowerCase())) {
+             setResult({
+                status: "low-quality",
+                message: "🔎 Low Quality Heuristics Flagged (suspicious TLD)",
+             });
+          } else {
+            setResult({
+              status: "valid",
+              message: "Syntax Valid. Domain appears to be clean.",
+            });
+          }
         }
       }
       setIsLoading(false);
@@ -84,7 +110,15 @@ export default function Home() {
         return (
           <Alert variant="default" className="border-yellow-500/50 text-yellow-700 dark:border-yellow-500/60 dark:text-yellow-400 [&>svg]:text-yellow-700 dark:[&_svg]:text-yellow-400">
             <AlertTriangle className="h-4 w-4" />
-            <AlertTitle className="font-bold">Suspicious Domain</AlertTitle>
+            <AlertTitle className="font-bold">Disposable Spam</AlertTitle>
+            <AlertDescription>{result.message}</AlertDescription>
+          </Alert>
+        );
+      case "low-quality":
+        return (
+          <Alert variant="default" className="border-purple-500/50 text-purple-700 dark:border-purple-500/60 dark:text-purple-400 [&>svg]:text-purple-700 dark:[&_svg]:text-purple-400">
+            <SearchX className="h-4 w-4" />
+            <AlertTitle className="font-bold">Low Quality</AlertTitle>
             <AlertDescription>{result.message}</AlertDescription>
           </Alert>
         );
